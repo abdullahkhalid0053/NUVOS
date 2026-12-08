@@ -100,6 +100,9 @@ class ToolRegistry:
             "read_clipboard",
             "write_clipboard",
             "summarize_clipboard",
+            "get_clipboard_history",
+            "search_clipboard_history",
+            "restore_clipboard_item",
             "search_files",
             "organize_folder",
         },
@@ -191,6 +194,7 @@ class ToolRegistry:
             "workspace",
             (
                 "clipboard",
+                "clipboard history",
                 "copied",
                 "copy",
                 "paste",

@@ -158,6 +158,12 @@ class MemoryStore:
                     fired INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS clipboard_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    content TEXT NOT NULL,
+                    preview TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -698,3 +704,90 @@ class MemoryStore:
                 (int(reminder_id),),
             )
             return cur.rowcount > 0
+
+    # --- Persistent clipboard history ---
+
+    def add_clipboard_entry(
+        self,
+        content: str,
+        max_entries: int = 50,
+    ) -> int | None:
+        """Record a new non-empty clipboard entry if different from the most recent item."""
+        raw = str(content or "")
+        if not raw.strip() or len(raw) > 20000:
+            return None
+        compact = " ".join(raw.split())
+        preview = compact[:117] + "..." if len(compact) > 120 else compact
+        now = _utc_now()
+        cap = max(5, int(max_entries or 50))
+        with self._session() as conn:
+            latest = conn.execute(
+                "SELECT content FROM clipboard_history ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            if latest and str(latest["content"]) == raw:
+                return None
+            cur = conn.execute(
+                """
+                INSERT INTO clipboard_history (content, preview, created_at)
+                VALUES (?, ?, ?)
+                """,
+                (raw, preview, now),
+            )
+            entry_id = int(cur.lastrowid or 0)
+            conn.execute(
+                """
+                DELETE FROM clipboard_history
+                WHERE id NOT IN (
+                    SELECT id FROM clipboard_history ORDER BY id DESC LIMIT ?
+                )
+                """,
+                (cap,),
+            )
+            return entry_id
+
+    def list_clipboard_entries(self, limit: int = 10) -> list[dict[str, Any]]:
+        """Return recent clipboard entries newest-first."""
+        with self._session() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, content, preview, created_at
+                FROM clipboard_history
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (max(1, int(limit or 10)),),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def search_clipboard_entries(
+        self,
+        query: str,
+        limit: int = 10,
+    ) -> list[dict[str, Any]]:
+        """Search saved clipboard history case-insensitively."""
+        needle = f"%{(query or '').strip().lower()}%"
+        with self._session() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, content, preview, created_at
+                FROM clipboard_history
+                WHERE LOWER(content) LIKE ?
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (needle, max(1, int(limit or 10))),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_clipboard_entry(self, entry_id: int) -> dict[str, Any] | None:
+        """Fetch one saved clipboard entry by ID."""
+        with self._session() as conn:
+            row = conn.execute(
+                """
+                SELECT id, content, preview, created_at
+                FROM clipboard_history
+                WHERE id = ?
+                """,
+                (int(entry_id),),
+            ).fetchone()
+            return dict(row) if row else None

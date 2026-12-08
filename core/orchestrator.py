@@ -14,6 +14,7 @@ from typing import Any, Callable, Literal
 
 from config.settings import NuvosSettings
 from config.system_prompt import build_system_prompt
+from core.clipboard_history import ClipboardHistoryMonitor
 from core.events import ActivityEvent, AgentState, EventBus
 from core.fast_path import match_fast_path
 from core.llm_router import LLMRouter
@@ -28,6 +29,7 @@ from tools.macros import MacroEngine, build_macro_tools
 from tools.memory_tools import build_memory_tools
 from tools.phone_agent import PhoneBridgeManager, build_phone_tools
 from tools.registry import ToolRegistry
+from tools.clipboard_tools import build_clipboard_tools
 from tools.diagnostics_tools import build_diagnostics_tools
 from tools.scheduler_tools import build_scheduler_tools
 from tools.system_controls import build_system_tools
@@ -104,6 +106,7 @@ class NuvosOrchestrator:
             tts=self.tts,
             is_busy_fn=self.is_busy,
         )
+        self.clipboard_monitor = ClipboardHistoryMonitor(self.memory)
 
         self.wake_word = WakeWordListener(
             settings=settings,
@@ -170,6 +173,7 @@ class NuvosOrchestrator:
             self.wake_word.start()
 
         self.scheduler.start()
+        self.clipboard_monitor.start()
         self._started = True
         self.events.set_state(AgentState.IDLE, detail="NUVOS • Idle")
 
@@ -182,6 +186,7 @@ class NuvosOrchestrator:
         logger.info("Shutting down NUVOS orchestrator...")
         self.stop_all()
         self.scheduler.stop()
+        self.clipboard_monitor.stop()
         self.wake_word.stop()
         self.phone_bridge.stop()
         if self._loop.is_running():
@@ -199,6 +204,7 @@ class NuvosOrchestrator:
         self.registry.register_many(build_scheduler_tools(self.memory))
         self.registry.register_many(build_vision_tools(self.router))
         self.registry.register_many(build_workspace_tools(self.memory))
+        self.registry.register_many(build_clipboard_tools(self.memory))
         self.registry.register_many(build_web_tools(mcp_bridge=self.mcp))
         self.registry.register_many(build_memory_tools(self.memory))
         self.registry.register_many(
