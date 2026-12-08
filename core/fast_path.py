@@ -151,6 +151,18 @@ _SCREENSHOT_QUERIES = {
     "capture screenshot",
     "screenshot",
 }
+_POMODORO_QUERIES = {
+    "start pomodoro",
+    "pomodoro",
+    "start a pomodoro",
+    "start focus session",
+}
+_LIST_REMINDERS_QUERIES = {
+    "list reminders",
+    "my reminders",
+    "show reminders",
+    "check reminders",
+}
 
 
 def match_fast_path(
@@ -264,5 +276,11 @@ def match_fast_path(
 
     if low in _SCREENSHOT_QUERIES and _has("capture_screenshot"):
         return FastPathPlan(tool_calls=[("capture_screenshot", {})])
+
+    if low in _POMODORO_QUERIES and _has("start_pomodoro"):
+        return FastPathPlan(tool_calls=[("start_pomodoro", {})])
+
+    if low in _LIST_REMINDERS_QUERIES and _has("list_reminders"):
+        return FastPathPlan(tool_calls=[("list_reminders", {})])
 
     return None

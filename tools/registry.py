@@ -141,6 +141,12 @@ class ToolRegistry:
             "analyze_screen",
             "capture_screenshot",
         },
+        "scheduler": {
+            "set_reminder",
+            "start_pomodoro",
+            "list_reminders",
+            "cancel_reminder",
+        },
     }
 
     _GROUP_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -307,6 +313,19 @@ class ToolRegistry:
             ),
         ),
         (
+            "scheduler",
+            (
+                "remind",
+                "reminder",
+                "reminders",
+                "timer",
+                "alarm",
+                "pomodoro",
+                "focus session",
+                "یاد دہانی",
+            ),
+        ),
+        (
             "windows_mcp",
             (
                 "open ",
@@ -396,6 +415,7 @@ class ToolRegistry:
                         "macros",
                         "whatsapp",
                         "vision",
+                        "scheduler",
                     }
                 )
                 extra_tool_names.add("win_App")

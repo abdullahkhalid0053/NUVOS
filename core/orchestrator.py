@@ -20,6 +20,7 @@ from core.llm_router import LLMRouter
 from core.mcp_bridge import WindowsMCPBridge
 from core.memory import MemoryStore
 from core.safety import SafetyGate, SafetyTier
+from core.scheduler import ReminderScheduler
 from core.stt import LocalSTT
 from core.tts import NeuralTTS, SentenceStreamSpeaker
 from core.wake_word import WakeWordListener
@@ -27,6 +28,7 @@ from tools.macros import MacroEngine, build_macro_tools
 from tools.memory_tools import build_memory_tools
 from tools.phone_agent import PhoneBridgeManager, build_phone_tools
 from tools.registry import ToolRegistry
+from tools.scheduler_tools import build_scheduler_tools
 from tools.system_controls import build_system_tools
 from tools.vision_tools import build_vision_tools
 from tools.web_actions import build_web_tools
@@ -95,6 +97,12 @@ class NuvosOrchestrator:
         self.macros = MacroEngine(settings.macros_file)
         self.phone_bridge = PhoneBridgeManager(settings, self.memory)
         self.registry = ToolRegistry()
+        self.scheduler = ReminderScheduler(
+            memory=self.memory,
+            events=self.events,
+            tts=self.tts,
+            is_busy_fn=self.is_busy,
+        )
 
         self.wake_word = WakeWordListener(
             settings=settings,
@@ -160,6 +168,7 @@ class NuvosOrchestrator:
         if self.settings.wake_word_enabled:
             self.wake_word.start()
 
+        self.scheduler.start()
         self._started = True
         self.events.set_state(AgentState.IDLE, detail="NUVOS • Idle")
 
@@ -171,6 +180,7 @@ class NuvosOrchestrator:
             self._shutdown_done = True
         logger.info("Shutting down NUVOS orchestrator...")
         self.stop_all()
+        self.scheduler.stop()
         self.wake_word.stop()
         self.phone_bridge.stop()
         if self._loop.is_running():
@@ -184,6 +194,7 @@ class NuvosOrchestrator:
 
     def _register_custom_tools(self) -> None:
         self.registry.register_many(build_system_tools())
+        self.registry.register_many(build_scheduler_tools(self.memory))
         self.registry.register_many(build_vision_tools(self.router))
         self.registry.register_many(build_workspace_tools(self.memory))
         self.registry.register_many(build_web_tools(mcp_bridge=self.mcp))

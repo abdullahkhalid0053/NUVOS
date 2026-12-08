@@ -150,6 +150,14 @@ class MemoryStore:
                     transcript TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS reminders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    message TEXT NOT NULL,
+                    kind TEXT NOT NULL DEFAULT 'reminder',
+                    due_iso TEXT NOT NULL,
+                    fired INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -597,3 +605,96 @@ class MemoryStore:
             lines.append("Recent notes:\n" + "\n".join(note_items))
 
         return "\n".join(lines)
+
+    # --- Persistent reminders & timers ---
+
+    def add_reminder(
+        self,
+        message: str,
+        due_at: datetime,
+        kind: str = "reminder",
+    ) -> dict[str, Any]:
+        """Store a reminder or timer due at *due_at* (normalized to UTC ISO)."""
+        due_utc = (
+            due_at.replace(tzinfo=timezone.utc)
+            if due_at.tzinfo is None
+            else due_at.astimezone(timezone.utc)
+        )
+        due_iso = due_utc.isoformat(timespec="seconds")
+        now = _utc_now()
+        clean_msg = (message or "Reminder").strip()
+        clean_kind = (kind or "reminder").strip().lower()
+        with self._session() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO reminders (message, kind, due_iso, fired, created_at)
+                VALUES (?, ?, ?, 0, ?)
+                """,
+                (clean_msg, clean_kind, due_iso, now),
+            )
+            rem_id = int(cur.lastrowid or 0)
+        return {
+            "id": rem_id,
+            "message": clean_msg,
+            "kind": clean_kind,
+            "due_iso": due_iso,
+            "due_local": due_utc.astimezone().strftime("%Y-%m-%d %I:%M %p"),
+            "fired": False,
+            "created_at": now,
+        }
+
+    def list_reminders(self, include_fired: bool = False) -> list[dict[str, Any]]:
+        """Return scheduled reminders ordered by due time."""
+        sql = (
+            "SELECT id, message, kind, due_iso, fired, created_at FROM reminders "
+            + ("" if include_fired else "WHERE fired = 0 ")
+            + "ORDER BY due_iso ASC"
+        )
+        with self._session() as conn:
+            rows = conn.execute(sql).fetchall()
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            item["fired"] = bool(item.get("fired"))
+            try:
+                dt = datetime.fromisoformat(str(item["due_iso"])).astimezone()
+                item["due_local"] = dt.strftime("%I:%M %p (%b %d)").lstrip("0")
+            except ValueError:
+                item["due_local"] = str(item.get("due_iso", ""))
+            out.append(item)
+        return out
+
+    def get_due_reminders(self, now_utc: datetime | None = None) -> list[dict[str, Any]]:
+        """Return active unfired reminders whose due time is at or before *now_utc*."""
+        ref = (
+            now_utc.astimezone(timezone.utc)
+            if now_utc is not None
+            else datetime.now(timezone.utc)
+        )
+        ref_iso = ref.isoformat(timespec="seconds")
+        with self._session() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, message, kind, due_iso, fired, created_at
+                FROM reminders
+                WHERE fired = 0 AND due_iso <= ?
+                ORDER BY due_iso ASC
+                """,
+                (ref_iso,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_reminder_fired(self, reminder_id: int) -> None:
+        with self._session() as conn:
+            conn.execute(
+                "UPDATE reminders SET fired = 1 WHERE id = ?",
+                (int(reminder_id),),
+            )
+
+    def cancel_reminder(self, reminder_id: int) -> bool:
+        with self._session() as conn:
+            cur = conn.execute(
+                "DELETE FROM reminders WHERE id = ?",
+                (int(reminder_id),),
+            )
+            return cur.rowcount > 0
