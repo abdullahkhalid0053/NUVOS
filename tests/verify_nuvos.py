@@ -25,16 +25,20 @@ from core.safety import SafetyGate, SafetyTier, is_affirmative_reply
 from core.stt import LocalSTT
 from core.tts import NeuralTTS, select_voice_for_text
 from core.wake_word import extract_wake_command, matches_wake_phrase
+from tools.clipboard_tools import build_clipboard_tools
+from tools.diagnostics_tools import build_diagnostics_tools
 from tools.macros import MacroEngine, build_macro_tools
 from tools.memory_tools import build_memory_tools
 from tools.phone_agent import build_phone_tools
 from tools.registry import ToolRegistry
+from tools.scheduler_tools import build_scheduler_tools
 from tools.system_controls import (
     build_system_tools,
     get_battery_status,
     get_brightness,
     get_volume,
 )
+from tools.vision_tools import build_vision_tools
 from tools.web_actions import (
     build_web_tools,
     extract_clean_text_from_html,
@@ -84,7 +88,11 @@ async def verify_async() -> None:
             temp_mem = MemoryStore(Path(tmpdir) / "test_mem.db")
             registry = ToolRegistry()
             registry.register_many(build_system_tools())
+            registry.register_many(build_diagnostics_tools())
+            registry.register_many(build_scheduler_tools(temp_mem))
+            registry.register_many(build_vision_tools(LLMRouter(settings)))
             registry.register_many(build_workspace_tools(temp_mem))
+            registry.register_many(build_clipboard_tools(temp_mem))
             registry.register_many(build_web_tools(mcp_bridge=bridge))
             registry.register_many(build_memory_tools(temp_mem))
             registry.register_many(build_phone_tools(settings, temp_mem))
