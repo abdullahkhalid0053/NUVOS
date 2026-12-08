@@ -1,0 +1,109 @@
+{
+  "macros": [
+    {
+      "name": "coding_mode",
+      "description": "Open VS Code, launch Windows Terminal, open GitHub, and mute system audio notifications.",
+      "triggers": [
+        "start coding mode",
+        "coding mode",
+        "dev mode",
+        "developer mode"
+      ],
+      "steps": [
+        {
+          "action": "launch_app",
+          "target": "code",
+          "label": "Launch Visual Studio Code"
+        },
+        {
+          "action": "launch_app",
+          "target": "wt",
+          "label": "Launch Windows Terminal"
+        },
+        {
+          "action": "open_url",
+          "url": "https://github.com",
+          "label": "Open GitHub"
+        },
+        {
+          "action": "mute_audio",
+          "mute": true,
+          "label": "Mute audio for focus"
+        }
+      ]
+    },
+    {
+      "name": "study_mode",
+      "description": "Close distracting apps, set brightness to 70%, and open Notepad for quick notes.",
+      "triggers": [
+        "study mode",
+        "start study mode",
+        "focus mode"
+      ],
+      "steps": [
+        {
+          "action": "close_apps",
+          "processes": ["Discord.exe", "steam.exe", "Spotify.exe"],
+          "label": "Close distracting apps if running"
+        },
+        {
+          "action": "set_brightness",
+          "level": 70,
+          "label": "Set brightness to 70%"
+        },
+        {
+          "action": "launch_app",
+          "target": "notepad.exe",
+          "label": "Open Notepad"
+        }
+      ]
+    },
+    {
+      "name": "meeting_mode",
+      "description": "Set volume to 65%, unmute audio, and close gaming or chat distractions.",
+      "triggers": [
+        "meeting mode",
+        "start meeting mode",
+        "call mode"
+      ],
+      "steps": [
+        {
+          "action": "mute_audio",
+          "mute": false,
+          "label": "Unmute audio"
+        },
+        {
+          "action": "set_volume",
+          "level": 65,
+          "label": "Set volume to 65%"
+        },
+        {
+          "action": "close_apps",
+          "processes": ["steam.exe", "Spotify.exe"],
+          "label": "Close background media/gaming apps"
+        }
+      ]
+    },
+    {
+      "name": "chill_mode",
+      "description": "Set brightness to 50% and play lofi hip hop radio on YouTube.",
+      "triggers": [
+        "chill mode",
+        "relax mode",
+        "lofi mode"
+      ],
+      "steps": [
+        {
+          "action": "set_brightness",
+          "level": 50,
+          "label": "Set brightness to 50%"
+        },
+        {
+          "action": "play_youtube",
+          "query": "lofi hip hop radio beats to relax study to",
+          "label": "Play lofi radio on YouTube"
+        }
+      ]
+    }
+  ]
+}

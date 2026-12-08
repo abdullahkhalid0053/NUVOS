@@ -1,0 +1,11 @@
+.venv/
+vendor/
+data/
+logs/
+.env
+__pycache__/
+*.pyc
+*.pyo
+*.db
+*.log
+.pytest_cache/
