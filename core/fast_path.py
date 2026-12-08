@@ -163,6 +163,27 @@ _LIST_REMINDERS_QUERIES = {
     "show reminders",
     "check reminders",
 }
+_SYSTEM_HEALTH_QUERIES = {
+    "system health",
+    "pc health",
+    "check system health",
+    "check pc health",
+    "computer health",
+}
+_TOP_PROCESSES_QUERIES = {
+    "top processes",
+    "what is using ram",
+    "whats using ram",
+    "what is using cpu",
+    "whats using cpu",
+}
+_NETWORK_STATUS_QUERIES = {
+    "check internet",
+    "check network",
+    "network status",
+    "internet status",
+    "check ping",
+}
 
 
 def match_fast_path(
@@ -282,5 +303,14 @@ def match_fast_path(
 
     if low in _LIST_REMINDERS_QUERIES and _has("list_reminders"):
         return FastPathPlan(tool_calls=[("list_reminders", {})])
+
+    if low in _SYSTEM_HEALTH_QUERIES and _has("get_system_health"):
+        return FastPathPlan(tool_calls=[("get_system_health", {})])
+
+    if low in _TOP_PROCESSES_QUERIES and _has("get_top_processes"):
+        return FastPathPlan(tool_calls=[("get_top_processes", {})])
+
+    if low in _NETWORK_STATUS_QUERIES and _has("check_network_status"):
+        return FastPathPlan(tool_calls=[("check_network_status", {})])
 
     return None

@@ -147,6 +147,11 @@ class ToolRegistry:
             "list_reminders",
             "cancel_reminder",
         },
+        "diagnostics": {
+            "get_system_health",
+            "get_top_processes",
+            "check_network_status",
+        },
     }
 
     _GROUP_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -326,6 +331,26 @@ class ToolRegistry:
             ),
         ),
         (
+            "diagnostics",
+            (
+                "cpu",
+                "ram",
+                "memory usage",
+                "disk space",
+                "storage",
+                "system health",
+                "pc health",
+                "performance",
+                "top processes",
+                "slow pc",
+                "internet",
+                "network",
+                "ping",
+                "latency",
+                "uptime",
+            ),
+        ),
+        (
             "windows_mcp",
             (
                 "open ",
@@ -416,6 +441,7 @@ class ToolRegistry:
                         "whatsapp",
                         "vision",
                         "scheduler",
+                        "diagnostics",
                     }
                 )
                 extra_tool_names.add("win_App")

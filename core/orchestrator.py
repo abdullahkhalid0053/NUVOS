@@ -28,6 +28,7 @@ from tools.macros import MacroEngine, build_macro_tools
 from tools.memory_tools import build_memory_tools
 from tools.phone_agent import PhoneBridgeManager, build_phone_tools
 from tools.registry import ToolRegistry
+from tools.diagnostics_tools import build_diagnostics_tools
 from tools.scheduler_tools import build_scheduler_tools
 from tools.system_controls import build_system_tools
 from tools.vision_tools import build_vision_tools
@@ -194,6 +195,7 @@ class NuvosOrchestrator:
 
     def _register_custom_tools(self) -> None:
         self.registry.register_many(build_system_tools())
+        self.registry.register_many(build_diagnostics_tools())
         self.registry.register_many(build_scheduler_tools(self.memory))
         self.registry.register_many(build_vision_tools(self.router))
         self.registry.register_many(build_workspace_tools(self.memory))
