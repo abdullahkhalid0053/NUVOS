@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import math
+from pathlib import Path
 from typing import Any, Callable
 import webbrowser
 
@@ -351,6 +353,7 @@ class NuvosCommandCenter(QWidget):
         self._current_state = AgentState.IDLE
         self._tool_cards: dict[str, ToolCardWidget] = {}
         self._assistant_bubbles: dict[str, QLabel] = {}
+        self._feed_entries: list[dict[str, Any]] = []
         self._status_buttons: dict[str, QPushButton] = {}
         self._has_activity = False
 
@@ -493,6 +496,36 @@ class NuvosCommandCenter(QWidget):
         )
         sb.addWidget(ring_btn)
 
+        qa_row = QHBoxLayout()
+        qa_row.setSpacing(6)
+        screen_btn = QPushButton("Analyze Screen")
+        screen_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        screen_btn.clicked.connect(lambda: self._submit_prompt("What is on my screen?"))
+        pomo_btn = QPushButton("Pomodoro 25m")
+        pomo_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        pomo_btn.clicked.connect(lambda: self._submit_prompt("Start pomodoro"))
+        qa_qss = """
+            QPushButton {
+                color: #BAE6FD;
+                background-color: rgba(14, 116, 144, 42);
+                border: 1px solid rgba(56, 189, 248, 100);
+                border-radius: 9px;
+                padding: 5px 6px;
+                font-family: 'Segoe UI';
+                font-size: 10px;
+                font-weight: 700;
+            }
+            QPushButton:hover {
+                color: #F0F9FF;
+                background-color: rgba(2, 132, 199, 95);
+            }
+        """
+        screen_btn.setStyleSheet(qa_qss)
+        pomo_btn.setStyleSheet(qa_qss)
+        qa_row.addWidget(screen_btn)
+        qa_row.addWidget(pomo_btn)
+        sb.addLayout(qa_row)
+
         # Workflow Macros section
         macros_hdr = QLabel("WORKFLOW MACROS")
         macros_hdr.setStyleSheet(
@@ -589,9 +622,39 @@ class NuvosCommandCenter(QWidget):
             """
         )
 
+        util_row = QHBoxLayout()
+        util_row.setSpacing(6)
+        export_btn = QPushButton("Export Chat")
+        export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        export_btn.clicked.connect(self._handle_export_click)
+        clear_btn = QPushButton("Clear Feed")
+        clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        clear_btn.clicked.connect(self.clear_feed)
+        util_qss = """
+            QPushButton {
+                color: #94A3B8;
+                background-color: rgba(15, 23, 42, 160);
+                border: 1px solid rgba(51, 65, 85, 130);
+                border-radius: 9px;
+                padding: 5px 8px;
+                font-family: 'Segoe UI';
+                font-size: 10px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                color: #E2E8F0;
+                border: 1px solid rgba(56, 189, 248, 130);
+            }
+        """
+        export_btn.setStyleSheet(util_qss)
+        clear_btn.setStyleSheet(util_qss)
+        util_row.addWidget(export_btn)
+        util_row.addWidget(clear_btn)
+
         sb.addWidget(self.wake_btn)
         sb.addWidget(self.brain_btn)
         sb.addWidget(self.api_btn)
+        sb.addLayout(util_row)
         sb.addWidget(self.pill_btn)
 
         # Right Main Stage
@@ -619,7 +682,8 @@ class NuvosCommandCenter(QWidget):
         self.mcp_chip = QLabel("● Windows-MCP: Connecting...")
         self.brain_chip = QLabel(f"● {self._provider.title()}")
         self.battery_chip = QLabel("● Battery: --")
-        for chip in (self.mcp_chip, self.brain_chip, self.battery_chip):
+        self.sys_chip = QLabel("● CPU -- · RAM --")
+        for chip in (self.mcp_chip, self.brain_chip, self.battery_chip, self.sys_chip):
             chip.setStyleSheet(
                 """
                 QLabel {
@@ -704,6 +768,45 @@ class NuvosCommandCenter(QWidget):
         tb.addWidget(self.btn_fullscreen)
         tb.addWidget(btn_close)
         stage_layout.addWidget(self.title_bar)
+
+        # Collapsible Ctrl+F Transcript Search Bar
+        self.search_bar = QFrame()
+        self.search_bar.setVisible(False)
+        self.search_bar.setStyleSheet(
+            """
+            QFrame {
+                background-color: rgba(15, 23, 42, 225);
+                border-bottom: 1px solid rgba(56, 189, 248, 80);
+            }
+            """
+        )
+        sbl = QHBoxLayout(self.search_bar)
+        sbl.setContentsMargins(16, 6, 16, 6)
+        sbl.setSpacing(8)
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Filter messages & tool outputs (Ctrl+F)...")
+        self.search_input.textChanged.connect(self.filter_feed)
+        self.search_input.setStyleSheet(
+            """
+            QLineEdit {
+                background-color: rgba(7, 11, 20, 210);
+                color: #F8FAFC;
+                border: 1px solid rgba(56, 189, 248, 110);
+                border-radius: 8px;
+                padding: 4px 10px;
+                font-family: 'Segoe UI';
+                font-size: 12px;
+            }
+            """
+        )
+        search_close = QPushButton("✕")
+        search_close.setFixedSize(24, 24)
+        search_close.setCursor(Qt.CursorShape.PointingHandCursor)
+        search_close.setStyleSheet(win_btn_qss)
+        search_close.clicked.connect(self._close_search_bar)
+        sbl.addWidget(self.search_input, 1)
+        sbl.addWidget(search_close)
+        stage_layout.addWidget(self.search_bar)
 
         # Scrollable Timeline + Hero Welcome
         self.scroll = QScrollArea()
@@ -1235,6 +1338,13 @@ class NuvosCommandCenter(QWidget):
         else:
             self.battery_chip.setText("● AC Power")
 
+        try:
+            cpu_pct = round(psutil.cpu_percent(interval=None))
+            ram_pct = round(psutil.virtual_memory().percent)
+            self.sys_chip.setText(f"● CPU {cpu_pct}% · RAM {ram_pct}%")
+        except Exception:
+            pass
+
         owner_st = info.get("owner_status") or {}
         if not owner_st.get("busy"):
             self._style_status_buttons("available")
@@ -1304,14 +1414,107 @@ class NuvosCommandCenter(QWidget):
 
         self.update()
 
-    def _insert_feed_widget(self, widget: QWidget) -> None:
+    def _insert_feed_widget(
+        self,
+        widget: QWidget,
+        kind: str = "system",
+        title: str = "",
+        body: str = "",
+        event_id: str = "",
+    ) -> None:
         if not self._has_activity:
             self._has_activity = True
             self.hero_frame.setVisible(False)
+        self._feed_entries.append(
+            {
+                "widget": widget,
+                "kind": kind,
+                "title": title,
+                "body": body,
+                "event_id": event_id,
+            }
+        )
         # Insert just above the trailing stretch
         idx = max(0, self.feed_layout.count() - 1)
         self.feed_layout.insertWidget(idx, widget)
+        if hasattr(self, "search_bar") and self.search_bar.isVisible():
+            self.filter_feed(self.search_input.text())
         QTimer.singleShot(30, self._scroll_to_bottom)
+
+    def filter_feed(self, query: str) -> int:
+        """Show only feed entries matching *query* case-insensitively and return visible count."""
+        q = (query or "").strip().lower()
+        visible_count = 0
+        for entry in self._feed_entries:
+            w = entry["widget"]
+            hay = f"{entry.get('title', '')} {entry.get('body', '')}".lower()
+            matched = (not q) or (q in hay)
+            w.setVisible(matched)
+            if matched:
+                visible_count += 1
+        return visible_count
+
+    def _close_search_bar(self) -> None:
+        self.search_input.clear()
+        self.search_bar.setVisible(False)
+        self.filter_feed("")
+
+    def clear_feed(self) -> None:
+        """Clear all conversation bubbles and tool cards from the Command Center feed."""
+        for entry in self._feed_entries:
+            w = entry["widget"]
+            self.feed_layout.removeWidget(w)
+            w.deleteLater()
+        self._feed_entries.clear()
+        self._tool_cards.clear()
+        self._assistant_bubbles.clear()
+        self._has_activity = False
+        self.hero_frame.setVisible(True)
+        if hasattr(self, "search_bar") and self.search_bar.isVisible():
+            self._close_search_bar()
+
+    def export_transcript_markdown(self, output_dir: Path | None = None) -> Path:
+        """Save the current feed session as a Markdown transcript and return its file path."""
+        target_dir = (
+            Path(output_dir)
+            if output_dir is not None
+            else Path(__file__).resolve().parent.parent / "data" / "transcripts"
+        )
+        target_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_path = target_dir / f"nuvos_chat_{stamp}.md"
+
+        lines = [
+            "# NUVOS Session Transcript",
+            f"- Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+            "",
+        ]
+        for entry in self._feed_entries:
+            kind = entry.get("kind", "")
+            title = str(entry.get("title", "")).strip()
+            body = str(entry.get("body", "")).strip()
+            if kind == "user":
+                lines.append(f"### You\n{body}\n")
+            elif kind == "assistant":
+                lines.append(f"### NUVOS\n{body}\n")
+            elif kind in {"tool_start", "tool_done"}:
+                lines.append(f"- **Tool `{title}`:** `{body}`")
+            elif kind == "system":
+                lines.append(f"- *{title}:* {body}" if body else f"- *{title}*")
+
+        out_path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+        return out_path
+
+    def _handle_export_click(self) -> None:
+        out_path = self.export_transcript_markdown()
+        self.events.emit_activity(
+            ActivityEvent(
+                kind="system",
+                title="Transcript Exported",
+                body=f"Saved to {out_path}",
+                status="ok",
+            )
+        )
 
     def _scroll_to_bottom(self) -> None:
         bar = self.scroll.verticalScrollBar()
@@ -1341,20 +1544,31 @@ class NuvosCommandCenter(QWidget):
                 """
             )
             rl.addWidget(bubble)
-            self._insert_feed_widget(row)
+            self._insert_feed_widget(row, kind="user", title=event.title or "You", body=event.body)
             return
 
         if kind == "tool_start":
             card = ToolCardWidget(event.title, event.body, status="running", parent=self.feed_container)
             if event.event_id:
                 self._tool_cards[event.event_id] = card
-            self._insert_feed_widget(card)
+            self._insert_feed_widget(
+                card,
+                kind="tool_start",
+                title=event.title,
+                body=event.body,
+                event_id=event.event_id or "",
+            )
             return
 
         if kind == "tool_done":
             existing = self._tool_cards.get(event.event_id) if event.event_id else None
             if existing is not None:
                 existing.update_status(event.status or "ok", event.body)
+                for entry in self._feed_entries:
+                    if entry.get("event_id") == event.event_id and entry.get("kind") == "tool_start":
+                        entry["kind"] = "tool_done"
+                        entry["body"] = event.body
+                        break
                 QTimer.singleShot(30, self._scroll_to_bottom)
             else:
                 card = ToolCardWidget(
@@ -1363,13 +1577,23 @@ class NuvosCommandCenter(QWidget):
                     status=event.status or "ok",
                     parent=self.feed_container,
                 )
-                self._insert_feed_widget(card)
+                self._insert_feed_widget(
+                    card,
+                    kind="tool_done",
+                    title=event.title,
+                    body=event.body,
+                    event_id=event.event_id or "",
+                )
             return
 
         if kind == "assistant":
             if event.event_id and event.event_id in self._assistant_bubbles:
                 lbl = self._assistant_bubbles[event.event_id]
                 lbl.setText(event.body)
+                for entry in self._feed_entries:
+                    if entry.get("event_id") == event.event_id and entry.get("kind") == "assistant":
+                        entry["body"] = event.body
+                        break
                 QTimer.singleShot(15, self._scroll_to_bottom)
                 return
 
@@ -1413,7 +1637,13 @@ class NuvosCommandCenter(QWidget):
                 self._assistant_bubbles[event.event_id] = text
             rl.addWidget(avatar, 0, Qt.AlignmentFlag.AlignTop)
             rl.addWidget(text, 1)
-            self._insert_feed_widget(row)
+            self._insert_feed_widget(
+                row,
+                kind="assistant",
+                title=event.title or "NUVOS",
+                body=event.body,
+                event_id=event.event_id or "",
+            )
             return
 
         if kind == "system":
@@ -1423,7 +1653,12 @@ class NuvosCommandCenter(QWidget):
             pill.setStyleSheet(
                 f"color: {color}; font-family: 'Segoe UI'; font-size: 11px; padding: 2px 6px;"
             )
-            self._insert_feed_widget(pill)
+            self._insert_feed_widget(
+                pill,
+                kind="system",
+                title=event.title,
+                body=event.body,
+            )
             self._refresh_telemetry()
 
     def _sync_feed_width(self) -> None:
@@ -1530,6 +1765,17 @@ class NuvosCommandCenter(QWidget):
     def keyPressEvent(self, event: object) -> None:
         if event.key() == Qt.Key.Key_F11:  # type: ignore[attr-defined]
             self.toggle_fullscreen()
+            event.accept()  # type: ignore[attr-defined]
+            return
+        if (
+            event.key() == Qt.Key.Key_F  # type: ignore[attr-defined]
+            and bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)  # type: ignore[attr-defined]
+        ):
+            if self.search_bar.isVisible():
+                self._close_search_bar()
+            else:
+                self.search_bar.setVisible(True)
+                self.search_input.setFocus()
             event.accept()  # type: ignore[attr-defined]
             return
         super().keyPressEvent(event)  # type: ignore[arg-type]
