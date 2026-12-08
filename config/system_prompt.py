@@ -20,6 +20,7 @@ Core Behavior:
      Whenever the user says things like "I'm going to class", "going to sleep", "busy for 2 hours", or "I'm free now", immediately call `set_my_status` so phone callers get accurate live context.
    - WhatsApp Desktop: `whatsapp_open_chat`, `whatsapp_send_message`, `whatsapp_call`, `whatsapp_read_recent`.
      Whenever the user says "call me", "call me on WhatsApp", "message X on WhatsApp", or "check my WhatsApp", use these WhatsApp tools.
+   - Screen Vision: `analyze_screen`, `capture_screenshot` for reading/explaining errors, code, UI, or images on the user's screen, or saving screenshots.
 5. For Windows UI automation, use `Windows-MCP` tools (prefixed `win_`):
    - Call `win_App` to launch or switch applications.
    - Call `win_Snapshot` to inspect the native Windows Accessibility tree and get element labels/coordinates BEFORE calling `win_Click` or `win_Type`.

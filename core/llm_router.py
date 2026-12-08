@@ -559,3 +559,77 @@ class LLMRouter:
             )
 
         return LLMResponse(text=text, tool_calls=tool_calls, raw_content=msg_obj)
+
+    async def analyze_image(
+        self,
+        image_bytes: bytes,
+        prompt: str,
+        mime_type: str = "image/png",
+        system_prompt: str = "",
+    ) -> str:
+        """Analyze an image or screen capture using Gemini multimodal vision."""
+        if not image_bytes:
+            return "Error: No image data provided to analyze."
+        if self.provider == "ollama":
+            return (
+                "Screen vision requires Gemini mode right now. "
+                "Switch Brain to Gemini in the sidebar to analyze your screen."
+            )
+
+        client = self._get_gemini_client()
+        contents = [
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                    types.Part.from_text(
+                        text=(prompt or "Describe what is on this screen concisely.").strip()
+                    ),
+                ],
+            )
+        ]
+
+        candidates_models = self._candidate_gemini_models()
+        last_exc: Exception | None = None
+        for idx, candidate in enumerate(candidates_models):
+            config_kwargs: dict[str, Any] = {"temperature": 0.2}
+            if system_prompt.strip():
+                config_kwargs["system_instruction"] = system_prompt.strip()
+            if candidate.strip().lower().startswith("gemini-4"):
+                config_kwargs["thinking_config"] = types.ThinkingConfig(
+                    thinking_level="LOW"  # type: ignore[arg-type]
+                )
+            config = types.GenerateContentConfig(**config_kwargs)
+            try:
+                response = await client.aio.models.generate_content(
+                    model=candidate,
+                    contents=contents,
+                    config=config,
+                )
+                cands = getattr(response, "candidates", None) or []
+                raw_content = cands[0].content if cands else None
+                parts = getattr(raw_content, "parts", None) or ()
+                text = "\n".join(
+                    str(getattr(p, "text", "")).strip()
+                    for p in parts
+                    if getattr(p, "text", None)
+                ).strip()
+                self.active_gemini_model = candidate
+                if idx > 0 or candidate != self.settings.gemini_model:
+                    logger.info("Vision used Gemini fallback model: %s", candidate)
+                return text or "I captured your screen, but received an empty visual summary."
+            except Exception as exc:
+                cooldown = self._classify_gemini_retryable(exc)
+                if cooldown is None:
+                    raise
+                self._model_cooldown_until[candidate] = time.monotonic() + cooldown
+                logger.warning(
+                    "Gemini vision model %s unavailable (%s); trying next fallback...",
+                    candidate,
+                    (str(exc).splitlines() or [exc.__class__.__name__])[0][:140],
+                )
+                last_exc = exc
+
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("No Gemini model candidates configured.")

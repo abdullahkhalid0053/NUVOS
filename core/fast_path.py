@@ -137,6 +137,20 @@ _WHATSAPP_READ_QUERIES = {
     "read my whatsapp",
     "read whatsapp messages",
 }
+_ANALYZE_SCREEN_QUERIES = {
+    "analyze screen",
+    "analyze my screen",
+    "what's on my screen",
+    "whats on my screen",
+    "what is on my screen",
+    "read my screen",
+}
+_SCREENSHOT_QUERIES = {
+    "take a screenshot",
+    "take screenshot",
+    "capture screenshot",
+    "screenshot",
+}
 
 
 def match_fast_path(
@@ -244,5 +258,11 @@ def match_fast_path(
 
     if low in _WHATSAPP_READ_QUERIES and _has("whatsapp_read_recent"):
         return FastPathPlan(tool_calls=[("whatsapp_read_recent", {})])
+
+    if low in _ANALYZE_SCREEN_QUERIES and _has("analyze_screen"):
+        return FastPathPlan(tool_calls=[("analyze_screen", {})])
+
+    if low in _SCREENSHOT_QUERIES and _has("capture_screenshot"):
+        return FastPathPlan(tool_calls=[("capture_screenshot", {})])
 
     return None

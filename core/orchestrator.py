@@ -28,6 +28,7 @@ from tools.memory_tools import build_memory_tools
 from tools.phone_agent import PhoneBridgeManager, build_phone_tools
 from tools.registry import ToolRegistry
 from tools.system_controls import build_system_tools
+from tools.vision_tools import build_vision_tools
 from tools.web_actions import build_web_tools
 from tools.whatsapp_tools import build_whatsapp_tools
 from tools.workspace_tools import build_workspace_tools
@@ -183,6 +184,7 @@ class NuvosOrchestrator:
 
     def _register_custom_tools(self) -> None:
         self.registry.register_many(build_system_tools())
+        self.registry.register_many(build_vision_tools(self.router))
         self.registry.register_many(build_workspace_tools(self.memory))
         self.registry.register_many(build_web_tools(mcp_bridge=self.mcp))
         self.registry.register_many(build_memory_tools(self.memory))

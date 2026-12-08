@@ -137,6 +137,10 @@ class ToolRegistry:
             "whatsapp_call",
             "whatsapp_read_recent",
         },
+        "vision": {
+            "analyze_screen",
+            "capture_screenshot",
+        },
     }
 
     _GROUP_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -288,6 +292,21 @@ class ToolRegistry:
             ),
         ),
         (
+            "vision",
+            (
+                "on my screen",
+                "see my screen",
+                "read my screen",
+                "analyze screen",
+                "analyze my screen",
+                "what's on my screen",
+                "whats on my screen",
+                "screenshot",
+                "screen shot",
+                "اسکرین",
+            ),
+        ),
+        (
             "windows_mcp",
             (
                 "open ",
@@ -368,7 +387,16 @@ class ToolRegistry:
             if any(ord(ch) > 127 for ch in text):
                 # Non-English script fallback: keep compact custom tool groups + win_App.
                 matched_groups.update(
-                    {"hardware", "workspace", "web", "memory", "phone", "macros", "whatsapp"}
+                    {
+                        "hardware",
+                        "workspace",
+                        "web",
+                        "memory",
+                        "phone",
+                        "macros",
+                        "whatsapp",
+                        "vision",
+                    }
                 )
                 extra_tool_names.add("win_App")
             else:
